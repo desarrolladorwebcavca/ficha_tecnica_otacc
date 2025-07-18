@@ -16,7 +16,8 @@ interface FormDataItem {
   instalado: boolean | null;
   observaciones: string;
   revisado: boolean | null;
-  link_imagen: string | null;
+  link_formato: string;
+  link_imagen: string[];
 }
 
 export default function Page() {
@@ -44,8 +45,14 @@ export default function Page() {
   const [formData, setFormData] = useState<FormDataItem[]>([]);
   const [complementData, setComplementData] = useState<ComplementData>({});
   const [aptoId, setAptoId] = useState("");
-  const [pendingImages, setPendingImages] = useState<(File | null)[]>([]);
-  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [pendingImages, setPendingImages] = useState<(File[] | null)[]>([]);
+  const [carouselImages, setCarouselImages] = useState<string[]>([]);
+  const [currentCarouselIndex, setCurrentCarouselIndex] = useState(0);
+  const [excelPending, setExcelPending] = useState<File | null>(null);
+  const [excelUrl, setExcelUrl] = useState("");
+  const [role, setRole] = useState<
+    "admin" | "visor" | "interventor" | "residente" | "auxiliar" | "contratista"
+  >("admin");
 
   useEffect(() => {
     if (id) {
@@ -64,6 +71,7 @@ export default function Page() {
   useEffect(() => {
     const storedUser = localStorage.getItem("user");
     if (storedUser) {
+      setRole(JSON.parse(storedUser).rol);
       setIsLoggedIn(true);
     }
   }, []);
@@ -133,20 +141,37 @@ export default function Page() {
     index: number,
     e: ChangeEvent<HTMLInputElement>
   ) => {
-    const file = e.target.files?.[0] || null;
+    const files = e.target.files ? Array.from(e.target.files) : null;
 
     const newPendingImages = [...pendingImages];
-    newPendingImages[index] = file;
+    newPendingImages[index] = files;
     setPendingImages(newPendingImages);
+  };
+
+  const handleExcelUpload = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files ? e.target.files[0] : null;
+    setExcelPending(file);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
     try {
+      const formDataMapped = formData.map((item) => ({
+        ...item,
+        link_imagen: item.link_imagen.reduce(
+          (accumulator: { [key: string]: string }, url, index) => {
+            accumulator[index + 1] = url;
+            return accumulator;
+          },
+          {} as { [key: string]: string }
+        ),
+      }));
+
       const aptoDataWithInfoUpdated = {
         ...complementData,
-        elementos: formData,
+        link_formato: excelUrl,
+        elementos: formDataMapped,
       };
 
       const response = await fetch(
@@ -203,7 +228,12 @@ export default function Page() {
           instalado: match?.instalado ?? null,
           observaciones: match?.observaciones ?? "",
           revisado: match?.revisado ?? null,
-          link_imagen: match?.link_imagen ?? null,
+          link_formato: match?.link_formato ?? "",
+          link_imagen: match?.link_imagen
+            ? Array.isArray(match.link_imagen)
+              ? match.link_imagen
+              : Object.values(match.link_imagen)
+            : [],
         };
       });
 
@@ -222,20 +252,77 @@ export default function Page() {
   };
 
   const handleLoadImageAndGetUrl = async (name: string, index: number) => {
-    const file = pendingImages[index];
+    const files = pendingImages[index];
 
-    if (!file) return;
+    if (!files || files?.length === 0) return;
+
+    const uploadedUrls: string[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+
+      try {
+        const base64Image = await fileToBase64(file);
+
+        const body = {
+          inmuebleId: aptoId,
+          elemento: name.split(" ").join("_"),
+          fileType: "jpg",
+          base64File: base64Image.split(",")[1],
+          consecutivo: i,
+        };
+
+        const response = await fetch(
+          `https://6jxatfx9w4.execute-api.us-east-1.amazonaws.com/dev/upload-file`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(body),
+          }
+        );
+
+        const result = await response.json();
+
+        switch (result?.message) {
+          case "Archivo subido":
+            uploadedUrls.push(result.url);
+            break;
+
+          default:
+            break;
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    const updatedData = [...formData];
+
+    updatedData[index].link_imagen = [
+      ...(updatedData[index].link_imagen || []),
+      ...uploadedUrls,
+    ];
+    setFormData(updatedData);
+
+    const newPending = [...pendingImages];
+    newPending[index] = null;
+    setPendingImages(newPending);
+  };
+
+  const handleFileUpload = async () => {
+    if (!excelPending) return;
 
     try {
-      const base64Image = await fileToBase64(file);
-
-      console.log(base64Image);
+      const base64File = await fileToBase64(excelPending);
 
       const body = {
         inmuebleId: aptoId,
-        elemento: name.split(" ").join("_"),
-        fileType: "jpg",
-        base64File: base64Image.split(",")[1],
+        fileType: "xlsx",
+        elemento: "ficha_tecnica",
+        base64File: base64File.split(",")[1],
+        consecutivo: 0,
       };
 
       const response = await fetch(
@@ -253,20 +340,7 @@ export default function Page() {
 
       switch (result?.message) {
         case "Archivo subido":
-          const updatedData = [...formData];
-
-          updatedData[index] = {
-            ...updatedData[index],
-            link_imagen: result?.url,
-          };
-
-          setFormData(updatedData);
-
-          const newPending = [...pendingImages];
-
-          newPending[index] = null;
-
-          setPendingImages(newPending);
+          setExcelUrl(result.url);
           break;
 
         default:
@@ -277,10 +351,7 @@ export default function Page() {
     }
   };
 
-  const closePreview = () => {
-    setPreviewImageUrl(null);
-  };
-
+  console.log(role);
   return (
     <>
       <div className={`bg-gray-100 ${roboto.className}`}>
@@ -409,6 +480,13 @@ export default function Page() {
                               handleInputChange(index, "instalado", true)
                             }
                             className="mr-2"
+                            disabled={
+                              role === "admin" ||
+                              role === "residente" ||
+                              role === "auxiliar"
+                                ? false
+                                : true
+                            }
                           />
                           Sí
                         </label>
@@ -421,6 +499,13 @@ export default function Page() {
                               handleInputChange(index, "instalado", false)
                             }
                             className="mr-2"
+                            disabled={
+                              role === "admin" ||
+                              role === "residente" ||
+                              role === "auxiliar"
+                                ? false
+                                : true
+                            }
                           />
                           No
                         </label>
@@ -429,11 +514,10 @@ export default function Page() {
                         <p className="font-semibold lg:hidden">
                           Observaciones:
                         </p>
-                        <input
-                          type="text"
-                          placeholder="Estado / Observaciones"
-                          className="w-full border rounded px-3 py-2"
+                        <textarea
+                          className="w-full border rounded px-3 py-2 resize-none"
                           value={item.observaciones}
+                          rows={5}
                           onChange={(e) =>
                             handleInputChange(
                               index,
@@ -441,7 +525,15 @@ export default function Page() {
                               e.target.value
                             )
                           }
-                        />
+                          placeholder="Observaciones"
+                          disabled={
+                            role === "admin" ||
+                            role === "residente" ||
+                            role === "auxiliar"
+                              ? false
+                              : true
+                          }
+                        ></textarea>
                       </div>
 
                       <div className="flex gap-4 pt-2">
@@ -455,6 +547,11 @@ export default function Page() {
                               handleInputChange(index, "revisado", true)
                             }
                             className="mr-2"
+                            disabled={
+                              role === "admin" || role === "interventor"
+                                ? false
+                                : true
+                            }
                           />
                           Sí
                         </label>
@@ -467,6 +564,11 @@ export default function Page() {
                               handleInputChange(index, "revisado", false)
                             }
                             className="mr-2"
+                            disabled={
+                              role === "admin" || role === "interventor"
+                                ? false
+                                : true
+                            }
                           />
                           No
                         </label>
@@ -474,79 +576,153 @@ export default function Page() {
 
                       <div className="flex flex-col gap-2">
                         <p className="font-semibold lg:hidden">Imagen:</p>
-                        {item.link_imagen && (
-                          <div className="pt-2">
-                            {typeof item.link_imagen === "string" ? (
-                              <Image
-                                src={`${
-                                  item.link_imagen
-                                }?t=${new Date().getTime()}`}
-                                alt="Adjunto"
-                                width={100}
-                                height={100}
-                                className="max-w-xs rounded cursor-pointer"
+                        {item.link_imagen && item.link_imagen.length > 0 && (
+                          <div className="pt-2 flex flex-wrap gap-2">
+                            {item.link_imagen
+                              .slice(0, 5)
+                              .map((imgUrl, imgIndex) => (
+                                <Image
+                                  key={imgIndex}
+                                  src={`${imgUrl}?t=${new Date().getTime()}`}
+                                  alt={`Adjunto ${imgIndex + 1}`}
+                                  width={50}
+                                  height={50}
+                                  className="rounded cursor-pointer border hover:opacity-80 transition"
+                                  onClick={() => {
+                                    setCarouselImages(item.link_imagen);
+                                    setCurrentCarouselIndex(imgIndex);
+                                  }}
+                                />
+                              ))}
+                          </div>
+                        )}
+                        {(role === "admin" ||
+                          role === "residente" ||
+                          role === "auxiliar") && (
+                          <div className="flex flex-col gap-2">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              onChange={(e) => handleImageUpload(index, e)}
+                              className="w-full border rounded bg-gray-100 cursor-pointer"
+                            />
+
+                            {pendingImages[index] && (
+                              <button
                                 onClick={() =>
-                                  setPreviewImageUrl(item.link_imagen!)
+                                  handleLoadImageAndGetUrl(item.nombre, index)
                                 }
-                              />
-                            ) : (
-                              <p className="text-sm text-gray-600">
-                                Imagen lista para enviar
-                              </p>
+                                title="Cargar imagen"
+                                className="w-full bg-[#3B3E43] text-white rounded-lg hover:bg-white hover:text-[#3B3E43] border border-[#3B3E43] transition cursor-pointer"
+                              >
+                                Cargar imagen
+                              </button>
                             )}
                           </div>
                         )}
-
-                        <div className="flex flex-col gap-2">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => handleImageUpload(index, e)}
-                            className="w-full border rounded bg-gray-100 cursor-pointer"
-                          />
-
-                          {pendingImages[index] && (
-                            <button
-                              onClick={() =>
-                                handleLoadImageAndGetUrl(item.nombre, index)
-                              }
-                              title="Cargar imagen"
-                              className="w-full bg-[#3B3E43] text-white rounded-lg hover:bg-white hover:text-[#3B3E43] border border-[#3B3E43] transition cursor-pointer"
-                            >
-                              Cargar imagen
-                            </button>
-                          )}
-                        </div>
                       </div>
                     </div>
                   ))}
-                <button
-                  type="submit"
-                  className="w-full bg-[#3B3E43] text-white rounded-lg px-4 py-2 hover:bg-white hover:text-[#3B3E43] border border-[#3B3E43] transition cursor-pointer"
-                  title="Enviar"
-                >
-                  Enviar
-                </button>
+                <div className="grid grid-cols-2 gap-4 items-end">
+                  {(role === "admin" ||
+                    role === "interventor" ||
+                    role === "auxiliar" ||
+                    role === "residente") && (
+                    <label className="cursor-pointer w-full flex flex-col gap-2">
+                      <p className="font-semibold">Adjuntar excel:</p>
+                      <input
+                        type="file"
+                        name="excel"
+                        accept=".xlsx, .xls"
+                        onChange={handleExcelUpload}
+                        className="w-full border rounded bg-gray-100 cursor-pointer"
+                      />
+                      {excelPending && (
+                        <button
+                          className="w-full h-[50%] bg-[#3B3E43] text-white rounded-lg px-4 hover:bg-white hover:text-[#3B3E43] border border-[#3B3E43] transition cursor-pointer"
+                          onClick={handleFileUpload}
+                          title="Cargar excel"
+                        >
+                          Cargar excel
+                        </button>
+                      )}
+                    </label>
+                  )}
+                  {complementData.link_formato && (
+                    <a
+                      href={complementData.link_formato}
+                      className="w-full h-[50%] flex justify-center items-center bg-[#3B3E43] text-white rounded-lg px-4 py-2 hover:bg-white hover:text-[#3B3E43] border border-[#3B3E43] transition cursor-pointer"
+                      title="Descargar excel"
+                    >
+                      Descargar excel
+                    </a>
+                  )}
+                </div>
+                <div className="flex gap-4 items-end">
+                  {(role === "admin" ||
+                    role === "interventor" ||
+                    role === "residente" ||
+                    role === "auxiliar") && (
+                    <button
+                      type="submit"
+                      className="w-full h-[50%] bg-[#3B3E43] text-white rounded-lg px-4 py-2 hover:bg-white hover:text-[#3B3E43] border border-[#3B3E43] transition cursor-pointer"
+                      title="Enviar"
+                    >
+                      Enviar
+                    </button>
+                  )}
+                </div>
               </form>
             </section>
           </div>
         )}
-        {previewImageUrl && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="relative w-[90vw] lg:w-1/4">
+        {carouselImages.length > 0 && (
+          <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50">
+            <div className="relative w-[90vw] max-w-3xl flex flex-col items-center">
               <button
-                onClick={closePreview}
-                className="absolute top-2 right-2 bg-white rounded-full px-2 py-1 text-black hover:bg-gray-200 cursor-pointer"
+                onClick={() => setCarouselImages([])}
+                className="absolute top-6 right-6 bg-white rounded-full px-2 py-1 text-black hover:bg-gray-200 cursor-pointer"
               >
                 ✕
               </button>
-              <Image
-                src={`${previewImageUrl}?t=${new Date().getTime()}`}
-                alt="Vista previa"
-                width={600}
-                height={600}
-                className="rounded shadow-lg max-h-[90vh] w-auto h-auto"
-              />
+
+              <div className="mt-4 w-max-[700px] flex flex-col gap-4 justify-between items-center w-full px-4">
+                <Image
+                  src={`${
+                    carouselImages[currentCarouselIndex]
+                  }?t=${new Date().getTime()}`}
+                  alt={`Imagen ${currentCarouselIndex + 1}`}
+                  width={700}
+                  height={500}
+                  className="object-contain rounded shadow-xl w-full"
+                />
+                <div className="w-full flex gap-4 justify-between items-center">
+                  <button
+                    onClick={() =>
+                      setCurrentCarouselIndex((prev) =>
+                        prev === 0 ? carouselImages.length - 1 : prev - 1
+                      )
+                    }
+                    className="text-white bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded cursor-pointer"
+                  >
+                    ⟨ Anterior
+                  </button>
+                  <span className="text-white text-sm">
+                    {currentCarouselIndex + 1} / {carouselImages.length}
+                  </span>
+                  <button
+                    onClick={() =>
+                      setCurrentCarouselIndex((prev) =>
+                        prev === carouselImages.length - 1 ? 0 : prev + 1
+                      )
+                    }
+                    className="text-white bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded cursor-pointer"
+                  >
+                    Siguiente ⟩
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}
