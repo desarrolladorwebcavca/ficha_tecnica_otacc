@@ -56,7 +56,7 @@ export default function Page() {
 
   useEffect(() => {
     if (id) {
-      localStorage.setItem("id_apto", id);
+      sessionStorage.setItem("id_apto", id);
       setAptoId(id);
     }
   }, [id]);
@@ -69,7 +69,7 @@ export default function Page() {
   }, [isLoggedIn]);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
+    const storedUser = sessionStorage.getItem("user");
     if (storedUser) {
       setRole(JSON.parse(storedUser).rol);
       setIsLoggedIn(true);
@@ -107,8 +107,9 @@ export default function Page() {
 
         switch (result?.message) {
           case "Login exitoso":
-            localStorage.setItem("user", JSON.stringify(result?.user));
+            sessionStorage.setItem("user", JSON.stringify(result?.user));
             setDisableLoginButton(false);
+            setLogin({ username: "", password: "" });
             setIsLoggedIn(true);
             break;
 
@@ -237,9 +238,9 @@ export default function Page() {
         };
       });
 
-      localStorage.setItem("apto_more_data", JSON.stringify(result));
+      sessionStorage.setItem("apto_more_data", JSON.stringify(result));
       setComplementData(result);
-      localStorage.setItem("apto", JSON.stringify(defaultForm));
+      sessionStorage.setItem("apto", JSON.stringify(defaultForm));
       setFormData(defaultForm);
     } catch (err) {
       throw err;
@@ -247,7 +248,14 @@ export default function Page() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("user");
+    const keyToKeep = "id_apto";
+
+    Object.keys(sessionStorage).forEach((key) => {
+      if (key !== keyToKeep) {
+        sessionStorage.removeItem(key);
+      }
+    });
+
     setIsLoggedIn(false);
   };
 
@@ -351,7 +359,6 @@ export default function Page() {
     }
   };
 
-  console.log(role);
   return (
     <>
       <div className={`bg-gray-100 ${roboto.className}`}>
