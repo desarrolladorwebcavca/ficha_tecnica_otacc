@@ -39,7 +39,7 @@ export default function Page() {
 
   const id = searchParams.get("id");
 
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(true);
   const [login, setLogin] = useState({ username: "", password: "" });
   const [disableLoginButton, setDisableLoginButton] = useState(false);
   const [formData, setFormData] = useState<FormDataItem[]>([]);
@@ -51,8 +51,14 @@ export default function Page() {
   const [excelPending, setExcelPending] = useState<File | null>(null);
   const [excelUrl, setExcelUrl] = useState("");
   const [role, setRole] = useState<
-    "admin" | "visor" | "interventor" | "residente" | "auxiliar" | "contratista"
-  >("admin");
+    | "admin"
+    | "visor"
+    | "interventor"
+    | "residente"
+    | "auxiliar"
+    | "contratista"
+    | null
+  >(null);
 
   useEffect(() => {
     if (id) {
@@ -62,19 +68,18 @@ export default function Page() {
   }, [id]);
 
   useEffect(() => {
-    if (isLoggedIn) {
-      getAptoData();
-    }
+    getAptoData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoggedIn]);
+  }, [aptoId, isLoggedIn]);
 
   useEffect(() => {
     const storedUser = sessionStorage.getItem("user");
+
     if (storedUser) {
       setRole(JSON.parse(storedUser).rol);
       setIsLoggedIn(true);
     }
-  }, []);
+  }, [isLoggedIn]);
 
   const fileToBase64 = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -123,6 +128,10 @@ export default function Page() {
         throw err;
       }
     }
+  };
+
+  const handleShowLoginScreen = () => {
+    setIsLoggedIn(false);
   };
 
   const handleInputChange = (
@@ -256,7 +265,8 @@ export default function Page() {
       }
     });
 
-    setIsLoggedIn(false);
+    setIsLoggedIn(true);
+    window.location.reload();
   };
 
   const handleLoadImageAndGetUrl = async (name: string, index: number) => {
@@ -274,7 +284,7 @@ export default function Page() {
 
         const body = {
           inmuebleId: aptoId,
-          elemento: name.split(" ").join("_"),
+          elemento: `${file.name}_${name.split(" ").join("_")}`,
           fileType: "jpg",
           base64File: base64Image.split(",")[1],
           consecutivo: i,
@@ -418,13 +428,24 @@ export default function Page() {
               />
 
               <div>
-                <button
-                  className="bg-red-500 text-white hover:bg-red-600 transition cursor-pointer border rounded-lg px-4 py-2"
-                  title="logout"
-                  onClick={handleLogout}
-                >
-                  Salir
-                </button>
+                {role && (
+                  <button
+                    className="bg-red-500 text-white hover:bg-red-600 transition cursor-pointer border rounded-lg px-4 py-2"
+                    title="logout"
+                    onClick={handleLogout}
+                  >
+                    Salir
+                  </button>
+                )}
+                {!role && (
+                  <button
+                    className="bg-[#3B3E43] text-white hover:bg-white hover:text-[#3B3E43] transition cursor-pointer border rounded-lg px-4 py-2"
+                    title="login"
+                    onClick={handleShowLoginScreen}
+                  >
+                    Iniciar sesión
+                  </button>
+                )}
               </div>
             </nav>
             <section className="w-[90vw] lg:w-[1004px] grid grid-cols-1 lg:grid-cols-2 gap-4 py-6">
@@ -554,11 +575,7 @@ export default function Page() {
                               handleInputChange(index, "revisado", true)
                             }
                             className="mr-2"
-                            disabled={
-                              role === "admin" || role === "interventor"
-                                ? false
-                                : true
-                            }
+                            disabled={role === "interventor" ? false : true}
                           />
                           Sí
                         </label>
@@ -571,11 +588,7 @@ export default function Page() {
                               handleInputChange(index, "revisado", false)
                             }
                             className="mr-2"
-                            disabled={
-                              role === "admin" || role === "interventor"
-                                ? false
-                                : true
-                            }
+                            disabled={role === "interventor" ? false : true}
                           />
                           No
                         </label>
