@@ -717,6 +717,7 @@ export default function Page() {
                   width={700}
                   height={500}
                   className="object-contain rounded shadow-xl w-full"
+                  unoptimized
                 />
                 <div className="w-full flex gap-4 justify-between items-center">
                   <button
