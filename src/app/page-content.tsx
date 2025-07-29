@@ -612,6 +612,7 @@ export default function Page() {
                                     setCarouselImages(item.link_imagen);
                                     setCurrentCarouselIndex(imgIndex);
                                   }}
+                                  unoptimized
                                 />
                               ))}
                           </div>
