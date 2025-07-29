@@ -716,7 +716,7 @@ export default function Page() {
                   alt={`Imagen ${currentCarouselIndex + 1}`}
                   width={700}
                   height={500}
-                  className="object-contain rounded shadow-xl w-full"
+                  className="object-contain rounded shadow-xl w-full max-h-[500px]"
                   unoptimized
                 />
                 <div className="w-full flex gap-4 justify-between items-center">
