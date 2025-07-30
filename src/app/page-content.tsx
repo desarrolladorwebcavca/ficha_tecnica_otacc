@@ -1,6 +1,11 @@
 "use client";
 
-import { useState, ChangeEvent, FormEvent, useEffect } from "react";
+import {
+  useState,
+  ChangeEvent,
+  FormEvent,
+  useEffect,
+} from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Roboto } from "next/font/google";
@@ -50,6 +55,9 @@ export default function Page() {
   const [currentCarouselIndex, setCurrentCarouselIndex] = useState(0);
   const [excelPending, setExcelPending] = useState<File | null>(null);
   const [excelUrl, setExcelUrl] = useState("");
+  const [carouselFormIndex, setCarouselFormIndex] = useState<number | null>(
+    null
+  );
   const [role, setRole] = useState<
     | "admin"
     | "visor"
@@ -369,6 +377,43 @@ export default function Page() {
     }
   };
 
+  const handleFormChange = (e: FormEvent<HTMLFormElement>) => {
+    const target = e.target as HTMLInputElement;
+    const { name, value } = target;
+
+    setComplementData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
+  const handleDeleteImage = () => {
+    const updatedImages = [...carouselImages];
+    updatedImages.splice(currentCarouselIndex, 1);
+    setCarouselImages(updatedImages);
+
+    if (carouselFormIndex !== null) {
+      const updatedFormData = [...formData];
+      const currentItem = updatedFormData[carouselFormIndex];
+
+      const updatedItemImages = [...(currentItem.link_imagen || [])];
+      updatedItemImages.splice(currentCarouselIndex, 1);
+
+      updatedFormData[carouselFormIndex] = {
+        ...currentItem,
+        link_imagen: updatedItemImages,
+      };
+
+      setFormData(updatedFormData);
+    }
+
+    setCurrentCarouselIndex((prev) =>
+      prev >= updatedImages.length
+        ? Math.max(0, updatedImages.length - 1)
+        : prev
+    );
+  };
+
   return (
     <>
       <div className={`bg-gray-100 ${roboto.className}`}>
@@ -448,29 +493,66 @@ export default function Page() {
                 )}
               </div>
             </nav>
-            <section className="w-[90vw] lg:w-[1004px] grid grid-cols-1 lg:grid-cols-2 gap-4 py-6">
-              <div className="flex flex-col gap-4">
-                <h1 className="text-lg font-semibold">
-                  Ficha técnica del inmueble
-                </h1>
-                <p>Nombre del propietario: {complementData?.propietario}</p>
-                <p>
-                  Número del apartamento: {complementData?.numeroApartamento}
-                </p>
-                <p>Fecha de entrega: {complementData?.fechaEntrega}</p>
-              </div>
-              <div className="flex flex-col gap-4">
-                <h1 className="text-lg font-semibold">
-                  Descripción general del apartamento
-                </h1>
-                <p>
-                  Estado general de limpieza: {complementData?.estadoLimpieza}
-                </p>
-                <p>
-                  Observaciones sobre daños, efectos o anomalias existentes:{" "}
-                  {complementData?.observaciones}
-                </p>
-              </div>
+            <section className="w-[90vw] lg:w-[1004px] py-6">
+              <form
+                onChange={handleFormChange}
+                className="grid grid-cols-1 lg:grid-cols-2 gap-4"
+              >
+                <div className="flex flex-col gap-4">
+                  <h1 className="text-lg font-semibold">
+                    Ficha técnica del inmueble
+                  </h1>
+                  <p>
+                    Nombre del propietario:{" "}
+                    <input
+                      className="w-full border rounded px-3 py-2"
+                      type="text"
+                      value={complementData?.propietario}
+                      name="propietario"
+                      disabled={!role}
+                    />
+                  </p>
+                  <p className="flex flex-col">
+                    Número del apartamento:
+                    <span>{complementData?.numeroApartamento}</span>
+                  </p>
+                  <p>
+                    Fecha de entrega:
+                    <input
+                      type="date"
+                      name="fechaEntrega"
+                      className="w-full border rounded px-3 py-2"
+                      value={complementData?.fechaEntrega}
+                      disabled={!role}
+                    />
+                  </p>
+                </div>
+                <div className="flex flex-col gap-4">
+                  <h1 className="text-lg font-semibold">
+                    Descripción general del apartamento
+                  </h1>
+                  <p>
+                    Estado general de limpieza:
+                    <input
+                      type="text"
+                      name="estadoLimpieza"
+                      className="w-full border rounded px-3 py-2"
+                      value={complementData?.estadoLimpieza}
+                      disabled={!role}
+                    />
+                  </p>
+                  <p>
+                    Observaciones sobre daños, efectos o anomalias existentes:{" "}
+                    <input
+                      type="text"
+                      name="observaciones"
+                      className="w-full border rounded px-3 py-2"
+                      value={complementData?.observaciones}
+                      disabled={!role}
+                    />
+                  </p>
+                </div>
+              </form>
             </section>
             <div className="w-[90vw] lg:w-[1004px] h-[1px] bg-gray-200"></div>
             <section className="w-[90vw] lg:w-[1004px] flex flex-col justify-between lg:flex-row gap-4 p-4">
@@ -610,7 +692,8 @@ export default function Page() {
                                   className="rounded cursor-pointer border hover:opacity-80 transition"
                                   onClick={() => {
                                     setCarouselImages(item.link_imagen);
-                                    setCurrentCarouselIndex(imgIndex);
+                                    setCarouselFormIndex(index);
+                                    setCurrentCarouselIndex(0);
                                   }}
                                   unoptimized
                                 />
@@ -719,6 +802,16 @@ export default function Page() {
                   className="object-contain rounded shadow-xl w-full h-[20rem] lg:h-[45rem]"
                   unoptimized
                 />
+
+                {role && (
+                  <button
+                    onClick={handleDeleteImage}
+                    className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded"
+                  >
+                    Eliminar imagen
+                  </button>
+                )}
+
                 <div className="w-full flex gap-4 justify-between items-center">
                   <button
                     onClick={() =>
@@ -730,9 +823,11 @@ export default function Page() {
                   >
                     ⟨ Anterior
                   </button>
+
                   <span className="text-white text-sm">
                     {currentCarouselIndex + 1} / {carouselImages.length}
                   </span>
+
                   <button
                     onClick={() =>
                       setCurrentCarouselIndex((prev) =>
