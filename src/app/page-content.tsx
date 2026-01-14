@@ -639,7 +639,8 @@ export default function Page() {
                           disabled={
                             role === "admin" ||
                             role === "residente" ||
-                            role === "auxiliar"
+                            role === "auxiliar"||
+                            role === "interventor"
                               ? false
                               : true
                           }
